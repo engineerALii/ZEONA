@@ -60,7 +60,7 @@
         html {
             scroll-behavior: smooth;
             scroll-padding-top: 90px;
-            overflow-x: hidden;
+            /* Removed overflow-x: hidden from here to prevent double scrollbars */
         }
 
         body {
@@ -70,12 +70,17 @@
                 radial-gradient(circle at 10% 20%, rgba(255, 69, 0, 0.1) 0%, transparent 20%),
                 radial-gradient(circle at 90% 80%, rgba(255, 215, 0, 0.05) 0%, transparent 20%);
             color: #ffffff;
-            overflow-x: hidden;
+            overflow-x: hidden; /* Keep it here only */
+            width: 100%;
             min-height: 100vh;
+            position: relative;
         }
 
+        /* Stronger rule to prevent scrolling when modals are open */
         body.modal-open {
-            overflow: hidden !important;
+            height: 100vh;
+            overflow-y: hidden !important;
+            padding-right: 8px; /* Optional: compensats for scrollbar disappearance */
         }
 
         ::-webkit-scrollbar {
