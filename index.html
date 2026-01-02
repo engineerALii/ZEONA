@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>مطعم زيونة | Zayouna Restaurant</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Cairo -->
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+    
+    <!-- FontAwesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Leaflet CSS (For Maps) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        primary: '#FF4500', // Orange Red
+                        secondary: '#1A1A1A', // Dark Gray
+                        accent: '#FFD700', // Gold
+                        glass: 'rgba(30, 30, 30, 0.8)',
+                        glassBorder: 'rgba(255, 255, 255, 0.1)',
+                    },
+                    fontFamily: {
+                        cairo: ['Cairo', 'sans-serif'],
+                    },
+                    animation: {
+                        'float': 'float 6s ease-in-out infinite',
+                        'slide-in': 'slideIn 0.3s ease-out forwards',
+                        'fade-in': 'fadeIn 0.5s ease-out forwards',
+                        'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite',
+                    },
+                    keyframes: {
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        },
+                        slideIn: {
+                            '0%': { transform: 'translateX(100%)', opacity: '0' },
+                            '100%': { transform: 'translateX(0)', opacity: '1' },
+                        },
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(20px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        html {
+            scroll-behavior: smooth;
+            scroll-padding-top: 90px;
+            overflow-x: hidden;
+        }
+
+        body {
+            font-family: 'Cairo', sans-serif;
+            background-color: #0f0f0f;
+            background-image: 
+                radial-gradient(circle at 10% 20%, rgba(255, 69, 0, 0.1) 0%, transparent 20%),
+                radial-gradient(circle at 90% 80%, rgba(255, 215, 0, 0.05) 0%, transparent 20%);
+            color: #ffffff;
+            overflow-x: hidden;
+            min-height: 100vh;
+        }
+
+        body.modal-open {
+            overflow: hidden !important;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #1a1a1a;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #FF4500;
+            border-radius: 4px;
+        }
+
+        .glass-panel {
+            background: var(--glass);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid var(--glassBorder);
+        }
+
+        .card-hover:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 30px -10px rgba(255, 69, 0, 0.3);
+        }
+
+        .category-btn.active {
+            background-color: #FF4500;
+            color: white;
+            border-color: #FF4500;
+        }
+
+        input, textarea, select {
+            background-color: rgba(255,255,255,0.05) !important;
+            border: 1px solid rgba(255,255,255,0.1) !important;
+            color: white !important;
+            outline: none;
+        }
+        input:focus, textarea:focus, select:focus {
+            border-color: #FF4500 !important;
+        }
+
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+
+        .loader {
+            border: 3px solid rgba(255,255,255,0.1);
+            border-radius: 50%;
+            border-top: 3px solid #FF4500;
+            width: 24px;
+            height: 24px;
+            animation: spin 1s linear infinite;
+        }
+        
+        .loader-lg {
+            width: 48px;
+            height: 48px;
+            border-width: 5px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        #map-container {
+            height: 300px;
+            width: 100%;
+            border-radius: 0.75rem;
+            z-index: 1;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- Loading Screen -->
+    <div id="app-loader" class="fixed inset-0 z-[100] bg-[#0f0f0f] flex flex-col items-center justify-center">
+        <div class="loader loader-lg mb-4"></div>
+        <p class="text-gray-400 animate-pulse">جاري الاتصال بقاعدة البيانات...</p>
+    </div>
+
+    <!-- Navbar -->
+    <nav class="fixed w-full z-50 glass-panel transition-all duration-300" id="navbar">
+        <div class="container mx-auto px-4 py-3 flex justify-between items-center">
+            <a href="#" class="flex items-center gap-2 group">
+                <div class="w-10 h-10 bg-gradient-to-br from-primary to-orange-700 rounded-full flex items-center justify-center text-white font-bold text-xl group-hover:rotate-12 transition-transform">
+                    <i class="fas fa-utensils"></i>
+                </div>
+                <span class="text-2xl font-black tracking-tighter text-white" id="nav-brand-text">زيونة<span class="text-primary">.</span></span>
+            </a>
+
+            <div class="hidden md:flex items-center gap-8 font-semibold text-gray-300">
+                <a href="#home" class="hover:text-primary transition-colors">الرئيسية</a>
+                <a href="#menu" class="hover:text-primary transition-colors">المنيو</a>
+                <a href="#offers" class="hover:text-primary transition-colors">العروض</a>
+                <button onclick="openAdminLogin()" class="hover:text-primary transition-colors text-sm border border-white/10 px-3 py-1 rounded-lg">
+                    <i class="fas fa-user-cog"></i> الإدارة
+                </button>
+            </div>
+
+            <div class="flex items-center gap-4">
+                <button onclick="toggleCart()" class="relative p-2 hover:bg-white/10 rounded-full transition-colors group">
+                    <i class="fas fa-shopping-bag text-xl group-hover:text-primary transition-colors"></i>
+                    <span id="cart-count" class="absolute -top-1 -right-1 bg-primary text-white text-xs font-bold w-5 h-5 rounded-full flex items-center justify-center transform scale-0 transition-transform duration-300">0</span>
+                </button>
+                <button class="md:hidden text-2xl p-2" onclick="toggleMobileMenu()">
+                    <i class="fas fa-bars"></i>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <!-- Mobile Menu Overlay -->
+    <div id="mobile-menu" class="fixed inset-0 bg-black/95 z-40 transform translate-x-full transition-transform duration-300 md:hidden flex flex-col items-center justify-center gap-8 text-2xl font-bold">
+        <button onclick="toggleMobileMenu()" class="absolute top-6 right-6 text-gray-400 hover:text-white">
+            <i class="fas fa-times text-3xl"></i>
+        </button>
+        <a href="#home" onclick="toggleMobileMenu()" class="hover:text-primary">الرئيسية</a>
+        <a href="#menu" onclick="toggleMobileMenu()" class="hover:text-primary">المنيو</a>
+        <a href="#offers" onclick="toggleMobileMenu()" class="hover:text-primary">العروض</a>
+        <button onclick="toggleMobileMenu(); openAdminLogin()" class="text-gray-400 hover:text-white text-lg mt-4">تسجيل دخول المشرف</button>
+    </div>
+
+    <!-- Hero Section -->
+    <section id="home" class="pt-32 pb-20 relative overflow-hidden">
+        <div class="container mx-auto px-4 flex flex-col-reverse lg:flex-row items-center gap-12">
+            <div class="lg:w-1/2 z-10 text-center lg:text-right animate-fade-in">
+                <span id="hero-badge" class="inline-block py-1 px-3 rounded-full bg-orange-500/20 text-primary border border-primary/30 text-sm font-bold mb-4">
+                    <i class="fas fa-star mr-1"></i> أفضل مطعم في 2026
+                </span>
+                <h1 id="hero-title" class="text-5xl lg:text-7xl font-black mb-6 leading-tight">
+                    طعم الأصالة <br>
+                    <span class="text-transparent bg-clip-text bg-gradient-to-l from-primary to-yellow-400">بلمسة عصرية</span>
+                </h1>
+                <p id="hero-desc" class="text-gray-400 text-lg mb-8 max-w-xl mx-auto lg:mx-0">
+                    استمتع بأشهى المأكولات الشرقية والغربية المحضرة بأجود المكونات الطازجة. خدمة سريعة، طعم لا يقاوم، وتجربة لا تُنسى.
+                </p>
+                <div class="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
+                    <a href="#menu" class="px-8 py-4 bg-primary rounded-xl font-bold text-white shadow-lg shadow-primary/40 hover:bg-orange-600 transition-all hover:scale-105 active:scale-95 flex items-center justify-center gap-2">
+                        <span>اطلب الآن</span>
+                        <i class="fas fa-arrow-left"></i>
+                    </a>
+                </div>
+            </div>
+            
+            <div class="lg:w-1/2 relative z-10 animate-float">
+                <div class="relative w-full max-w-lg mx-auto aspect-square">
+                    <div class="absolute inset-0 bg-primary/20 blur-[100px] rounded-full"></div>
+                    <img src="https://images.unsplash.com/photo-1544025162-d76694265947?q=80&w=1000&auto=format&fit=crop" alt="وجبة مميزة" class="relative z-10 w-full h-full object-cover rounded-full shadow-2xl border-4 border-white/5">
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Menu Section -->
+    <section id="menu" class="py-20 bg-secondary/30">
+        <div class="container mx-auto px-4">
+            <div class="text-center mb-12">
+                <h2 class="text-4xl font-black mb-4">قائمة <span class="text-primary">طعامنا</span></h2>
+                <p class="text-gray-400">اختر من تشكيلة واسعة من الأطباق الشهية</p>
+            </div>
+
+            <div class="flex flex-wrap justify-center gap-4 mb-10 overflow-x-auto pb-4 scrollbar-hide">
+                <button onclick="filterMenu('all')" class="category-btn active px-6 py-2 rounded-full border border-white/10 text-gray-300 font-bold transition-all hover:bg-white/10 whitespace-nowrap" data-category="all">الكل</button>
+                <button onclick="filterMenu('grill')" class="category-btn px-6 py-2 rounded-full border border-white/10 text-gray-300 font-bold transition-all hover:bg-white/10 whitespace-nowrap" data-category="grill">🍖 مشويات</button>
+                <button onclick="filterMenu('burger')" class="category-btn px-6 py-2 rounded-full border border-white/10 text-gray-300 font-bold transition-all hover:bg-white/10 whitespace-nowrap" data-category="burger">🍔 برجر</button>
+                <button onclick="filterMenu('pizza')" class="category-btn px-6 py-2 rounded-full border border-white/10 text-gray-300 font-bold transition-all hover:bg-white/10 whitespace-nowrap" data-category="pizza">🍕 بيتزا</button>
+                <button onclick="filterMenu('drinks')" class="category-btn px-6 py-2 rounded-full border border-white/10 text-gray-300 font-bold transition-all hover:bg-white/10 whitespace-nowrap" data-category="drinks">🥤 مشروبات</button>
+            </div>
+
+            <div id="menu-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6 min-h-[300px]">
+                <div class="col-span-full flex justify-center items-center">
+                    <div class="loader"></div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Offers Section -->
+    <section id="offers" class="py-20 relative overflow-hidden bg-gradient-to-b from-black to-[#1a1a1a]">
+        <div class="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/dark-matter.png')] opacity-30"></div>
+        <div class="container mx-auto px-4 relative z-10">
+            <div class="text-center mb-12">
+                <h2 class="text-4xl font-black mb-4 text-white">عروض <span class="text-accent">زيونة الحصرية</span></h2>
+                <p class="text-gray-400">اغتنم الفرصة مع عروضنا المميزة لفترة محدودة</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                <div class="bg-gradient-to-r from-orange-900/80 to-red-900/80 rounded-2xl p-8 flex flex-col sm:flex-row items-center justify-between border border-primary/30 relative overflow-hidden group">
+                    <div class="absolute -right-10 -top-10 w-32 h-32 bg-accent/20 rounded-full blur-2xl group-hover:bg-accent/40 transition-all"></div>
+                    <div class="z-10 text-center sm:text-right">
+                        <span class="bg-accent text-black font-bold px-3 py-1 rounded-full text-sm mb-3 inline-block animate-pulse-slow">عرض عائلي</span>
+                        <h3 class="text-3xl font-black text-white mb-2">وجبة العائلة الكبيرة</h3>
+                        <p class="text-gray-200 mb-4">5 برجر + 5 بطاطس + كولا عائلي</p>
+                        <div class="flex items-center justify-center sm:justify-start gap-3">
+                            <span class="text-2xl font-bold text-accent">45,000 د.ع</span>
+                            <span class="text-gray-400 line-through text-sm">60,000 د.ع</span>
+                        </div>
+                    </div>
+                    <img src="https://images.unsplash.com/photo-1594212699903-ec8a3eca50f5?q=80&w=400" class="w-40 h-40 object-cover rounded-full border-4 border-white/10 shadow-2xl mt-6 sm:mt-0 transform group-hover:scale-110 transition-transform duration-500">
+                </div>
+
+                <div class="bg-gradient-to-r from-gray-800 to-gray-900 rounded-2xl p-8 flex flex-col sm:flex-row items-center justify-between border border-white/10 relative overflow-hidden group">
+                    <div class="z-10 text-center sm:text-right">
+                        <span class="bg-primary text-white font-bold px-3 py-1 rounded-full text-sm mb-3 inline-block">توصيل مجاني</span>
+                        <h3 class="text-3xl font-black text-white mb-2">للطلبات الكبيرة</h3>
+                        <p class="text-gray-400 mb-4">عند الطلب بأكثر من 50,000 د.ع</p>
+                        <button onclick="document.querySelector('#menu').scrollIntoView({behavior: 'smooth'})" class="px-6 py-2 bg-white text-black font-bold rounded-lg hover:bg-gray-200 transition-colors">
+                            اطلب الآن
+                        </button>
+                    </div>
+                    <div class="text-6xl text-primary mt-6 sm:mt-0 animate-float">
+                        <i class="fas fa-shipping-fast"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- Cart Sidebar -->
+    <div id="cart-sidebar" class="fixed inset-y-0 left-0 w-full sm:w-[400px] bg-[#1a1a1a] shadow-2xl z-50 transform -translate-x-full transition-transform duration-300 border-r border-white/10 flex flex-col">
+        <div class="p-6 border-b border-white/10 flex justify-between items-center bg-[#151515]">
+            <h3 class="text-xl font-bold flex items-center gap-2">
+                <i class="fas fa-shopping-cart text-primary"></i>
+                سلة المشتريات
+            </h3>
+            <button onclick="toggleCart()" class="text-gray-400 hover:text-white transition-colors">
+                <i class="fas fa-times text-xl"></i>
+            </button>
+        </div>
+        <div id="cart-items" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+        <div class="p-6 bg-[#151515] border-t border-white/10 space-y-4">
+            <div class="flex justify-between items-center text-gray-400">
+                <span>المجموع الفرعي</span>
+                <span id="subtotal">0 د.ع</span>
+            </div>
+            <div class="flex justify-between items-center text-xl font-bold text-white">
+                <span>الإجمالي</span>
+                <span id="total" class="text-primary">0 د.ع</span>
+            </div>
+            <button onclick="openCheckoutModal()" class="w-full py-4 bg-primary text-white font-bold rounded-xl hover:bg-orange-600 transition-colors shadow-lg shadow-primary/20 flex justify-center items-center gap-2">
+                <span>إتمام الطلب</span>
+                <i class="fas fa-check-circle"></i>
+            </button>
+        </div>
+    </div>
+    <div id="cart-overlay" onclick="toggleCart()" class="fixed inset-0 bg-black/60 z-40 hidden backdrop-blur-sm transition-opacity"></div>
+
+    <!-- Checkout Modal -->
+    <div id="checkout-modal" class="fixed inset-0 z-[60] flex items-center justify-center bg-black/80 backdrop-blur-sm hidden px-4 overflow-y-auto py-10">
+        <div class="bg-[#1a1a1a] p-8 rounded-2xl w-full max-w-xl border border-white/10 relative animate-fade-in my-auto">
+            <button onclick="closeCheckout()" class="absolute top-4 right-4 text-gray-400 hover:text-white">
+                <i class="fas fa-times"></i>
+            </button>
+            
+            <h3 class="text-2xl font-bold mb-6 text-center">إتمام الطلب</h3>
+            
+            <form id="checkout-form" onsubmit="handleOrderSubmit(event)" class="space-y-4">
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-gray-400 text-sm mb-1">الاسم الكريم</label>
+                        <input type="text" id="customer-name" required class="w-full p-3 rounded-lg bg-white/5 border border-white/10 text-white focus:border-primary focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-gray-400 text-sm mb-1">رقم الهاتف</label>
+                        <input type="tel" id="customer-phone" required class="w-full p-3 rounded-lg bg-white/5 border border-white/10 text-white focus:border-primary focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-gray-400 text-sm mb-1">عنوان التوصيل</label>
+                    <div class="relative">
+                        <div id="location-display" class="w-full p-3 rounded-lg bg-white/5 border border-white/10 text-gray-300 min-h-[50px] flex items-center justify-between">
+                            <span id="selected-location-text">لم يتم تحديد الموقع</span>
+                            <button type="button" onclick="openMap()" class="text-primary text-sm font-bold flex items-center gap-1 hover:text-white">
+                                <i class="fas fa-map-marker-alt"></i> تحديد ع الخريطة
+                            </button>
+                        </div>
+                        <input type="hidden" id="customer-lat">
+                        <input type="hidden" id="customer-lng">
+                    </div>
+                    <p class="text-xs text-gray-500 mt-1">* التوصيل متاح فقط في بغداد والنجف.</p>
+                </div>
+
+                <div class="border-t border-white/10 pt-4 mt-4">
+                    <div class="flex justify-between items-center mb-4">
+                        <span class="text-gray-400">ملخص الطلب:</span>
+                        <span id="checkout-total" class="font-bold text-primary">0 د.ع</span>
+                    </div>
+                    <button type="submit" id="submit-order-btn" class="w-full py-3 bg-primary text-white font-bold rounded-xl hover:bg-orange-600 transition-colors flex justify-center items-center gap-2">
+                        <span>تأكيد الطلب</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Map Modal -->
+    <div id="map-modal" class="fixed inset-0 z-[70] flex items-center justify-center bg-black/90 hidden px-4">
+        <div class="bg-white p-2 rounded-xl w-full max-w-2xl h-[500px] flex flex-col relative">
+            <div id="map-container" class="flex-1 rounded-lg relative z-0"></div>
+            
+            <button id="locate-btn" onclick="locateMe()" class="absolute bottom-20 left-4 bg-white text-black p-3 rounded-full shadow-lg z-[1000] hover:bg-gray-100 transition-colors border-2 border-gray-200" title="تحديد موقعي">
+                <i class="fas fa-crosshairs text-xl text-primary"></i>
+            </button>
+
+            <div class="absolute top-4 left-1/2 transform -translate-x-1/2 bg-white text-black px-4 py-2 rounded-full shadow-lg z-[1000] font-bold text-sm">
+                قم بتحديد موقعك على الخريطة
+            </div>
+            <div class="p-4 flex gap-3">
+                <button onclick="confirmLocation()" class="flex-1 bg-primary text-white py-2 rounded-lg font-bold">تأكيد الموقع</button>
+                <button onclick="closeMap()" class="px-6 bg-gray-200 text-black py-2 rounded-lg font-bold">إلغاء</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Admin Login Modal -->
+    <div id="admin-login-modal" class="fixed inset-0 z-[80] flex items-center justify-center bg-black/80 backdrop-blur-sm hidden px-4">
+        <div class="bg-[#1a1a1a] p-8 rounded-2xl w-full max-w-sm border border-white/10 animate-fade-in">
+            <button onclick="closeAdminLogin()" class="float-left text-gray-400 hover:text-white"><i class="fas fa-times"></i></button>
+            <h3 class="text-2xl font-bold mb-6 text-center text-primary">دخول المشرف</h3>
+            <form onsubmit="handleAdminLogin(event)" class="space-y-4">
+                <input type="text" id="admin-user" placeholder="المعرف" class="w-full p-3 rounded-lg bg-white/5 border border-white/10 text-white">
+                <input type="password" id="admin-pass" placeholder="كلمة المرور" class="w-full p-3 rounded-lg bg-white/5 border border-white/10 text-white">
+                <button type="submit" class="w-full py-3 bg-primary font-bold rounded-lg hover:bg-orange-600">دخول</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Admin Dashboard Modal -->
+    <div id="admin-dashboard" class="fixed inset-0 z-[90] bg-[#0f0f0f] hidden overflow-y-auto">
+        <div class="container mx-auto px-4 py-8">
+            <div class="flex justify-between items-center mb-8 border-b border-white/10 pb-4">
+                <h2 class="text-3xl font-black text-white">لوحة التحكم <span class="text-primary text-sm">v2.0</span></h2>
+                <button onclick="closeAdminDashboard()" class="px-4 py-2 bg-red-600/20 text-red-500 rounded-lg border border-red-600/30 hover:bg-red-600 hover:text-white transition-colors">
+                    <i class="fas fa-sign-out-alt"></i> خروج
+                </button>
+            </div>
+
+            <!-- Tabs -->
+            <div class="flex gap-4 mb-6 overflow-x-auto pb-2">
+                <button onclick="switchAdminTab('menu')" id="tab-menu" class="px-6 py-2 bg-primary rounded-lg font-bold text-white">إدارة المنيو</button>
+                <button onclick="switchAdminTab('orders')" id="tab-orders" class="px-6 py-2 bg-white/5 rounded-lg font-bold text-gray-400">الطلبات</button>
+                <button onclick="switchAdminTab('site')" id="tab-site" class="px-6 py-2 bg-white/5 rounded-lg font-bold text-gray-400">إعدادات الموقع</button>
+            </div>
+
+            <!-- Menu Management -->
+            <div id="admin-view-menu" class="space-y-6">
+                <div class="bg-white/5 p-6 rounded-xl border border-white/10">
+                    <h3 class="text-xl font-bold mb-4">إضافة وجبة جديدة</h3>
+                    <form onsubmit="addMenuItem(event)" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <input type="text" id="new-item-name" placeholder="اسم الوجبة" required class="p-3 rounded-lg">
+                        <input type="number" id="new-item-price" placeholder="السعر (د.ع)" required class="p-3 rounded-lg">
+                        <select id="new-item-cat" class="p-3 rounded-lg">
+                            <option value="grill">مشويات</option>
+                            <option value="burger">برجر</option>
+                            <option value="pizza">بيتزا</option>
+                            <option value="drinks">مشروبات</option>
+                        </select>
+                        <input type="url" id="new-item-img" placeholder="رابط الصورة" class="p-3 rounded-lg">
+                        <textarea id="new-item-desc" placeholder="وصف الوجبة" class="col-span-full p-3 rounded-lg h-24"></textarea>
+                        <button type="submit" class="col-span-full bg-green-600 py-3 rounded-lg font-bold hover:bg-green-500">إضافة للقائمة</button>
+                    </form>
+                </div>
+
+                <div class="bg-white/5 p-6 rounded-xl border border-white/10">
+                    <h3 class="text-xl font-bold mb-4">الوجبات الحالية</h3>
+                    <div id="admin-menu-list" class="grid gap-4">
+                        <!-- Admin items injected here -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Orders View (New) -->
+            <div id="admin-view-orders" class="hidden space-y-6">
+                <div class="bg-white/5 p-6 rounded-xl border border-white/10">
+                    <h3 class="text-xl font-bold mb-4">الطلبات الواردة</h3>
+                    <div id="admin-orders-list" class="grid gap-4">
+                        <!-- Orders injected here -->
+                        <div class="flex justify-center p-8">
+                            <div class="loader"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Site Settings -->
+            <div id="admin-view-site" class="hidden space-y-6">
+                <div class="bg-white/5 p-6 rounded-xl border border-white/10">
+                    <h3 class="text-xl font-bold mb-4">تعديل معلومات الموقع</h3>
+                    <form onsubmit="updateSiteConfig(event)" class="space-y-4">
+                        <div>
+                            <label class="block mb-2 text-gray-400">عنوان الترحيب</label>
+                            <input type="text" id="conf-title" class="w-full p-3 rounded-lg">
+                        </div>
+                        <div>
+                            <label class="block mb-2 text-gray-400">وصف الموقع</label>
+                            <textarea id="conf-desc" class="w-full p-3 rounded-lg h-32"></textarea>
+                        </div>
+                        <button type="submit" class="w-full bg-primary py-3 rounded-lg font-bold">حفظ التغييرات</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast -->
+    <div id="toast" class="fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-white text-black px-6 py-3 rounded-full shadow-2xl z-[110] transition-all duration-300 opacity-0 translate-y-10 flex items-center gap-3 font-bold pointer-events-none">
+        <div class="w-6 h-6 rounded-full bg-green-500 flex items-center justify-center text-white text-xs">
+            <i class="fas fa-check"></i>
+        </div>
+        <span id="toast-message">رسالة</span>
+    </div>
+
+    <!-- Footer -->
+    <footer class="bg-black py-10 border-t border-white/10 mt-auto">
+        <div class="container mx-auto px-4 text-center">
+            <p class="text-gray-600 text-sm">© 2026 مطعم زيونة. جميع الحقوق محفوظة.</p>
+        </div>
+    </footer>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- App Logic -->
+    <script type="module">
+        // Updated Firebase Import to Stable Version
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, collection, getDocs, addDoc, updateDoc, deleteDoc, doc, onSnapshot, setDoc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+        // Firebase Config (User Provided)
+        const firebaseConfig = {
+            apiKey: "AIzaSyD6MRZ7d7J1333erYoBrUGqocJNdGNjB7w",
+            authDomain: "neew-aec2b.firebaseapp.com",
+            databaseURL: "https://neew-aec2b-default-rtdb.firebaseio.com",
+            projectId: "neew-aec2b",
+            storageBucket: "neew-aec2b.firebasestorage.app",
+            messagingSenderId: "70112873200",
+            appId: "1:70112873200:web:b8ef2b3863be6f1bf39035"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+
+        // State
+        let menuItems = [];
+        let orders = [];
+        let cart = [];
+        let map = null;
+        let marker = null;
+        let selectedCoords = null;
+
+        // Default Data for Seeding
+        const defaultMenu = [
+            { name: "كباب عراقي خاص", category: "grill", price: 15000, image: "https://images.unsplash.com/photo-1555939594-58d7cb561ad1?q=80&w=800", desc: "لحم غنم طازج" },
+            { name: "زيونة برجر كلاسيك", category: "burger", price: 10000, image: "https://images.unsplash.com/photo-1568901346375-23c9450c58cd?q=80&w=800", desc: "لحم مشوي عاللهب" },
+            { name: "بيتزا بيف روني", category: "pizza", price: 13000, image: "https://images.unsplash.com/photo-1628840042765-356cda07504e?q=80&w=800", desc: "عجينة إيطالية" }
+        ];
+
+        // Init App
+        async function initApp() {
+            try {
+                console.log("Starting Firebase Auth...");
+                await signInAnonymously(auth);
+                console.log("Auth success. Listening to data...");
+
+                // Listen to Menu
+                const q = collection(db, "menu");
+                onSnapshot(q, (snapshot) => {
+                    menuItems = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    
+                    if (menuItems.length === 0) {
+                        seedDatabase();
+                    } else {
+                        window.renderMenu('all');
+                        window.renderAdminMenu();
+                    }
+                    document.getElementById('app-loader').classList.add('hidden');
+                }, (error) => {
+                    console.error("Menu Snapshot Error:", error.code, error.message);
+                    // Fallback to local if DB fails
+                    document.getElementById('app-loader').classList.add('hidden');
+                    menuItems = defaultMenu.map((item, i) => ({ id: i, ...item }));
+                    window.renderMenu('all');
+                    window.showToast("وضع عدم الاتصال", "error");
+                });
+
+                // Listen to Orders (For Admin)
+                const ordersQ = collection(db, "orders");
+                onSnapshot(ordersQ, (snapshot) => {
+                    orders = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    // Sort locally by date desc
+                    orders.sort((a, b) => {
+                        const dateA = a.date?.seconds || 0;
+                        const dateB = b.date?.seconds || 0;
+                        return dateB - dateA;
+                    });
+                    window.renderAdminOrders();
+                }, (error) => {
+                    console.warn("Orders fetch warning:", error.message);
+                });
+
+                // Listen to Site Config
+                onSnapshot(doc(db, "config", "site_info"), (doc) => {
+                    if (doc.exists()) {
+                        const data = doc.data();
+                        document.getElementById('hero-title').innerHTML = data.title || "طعم الأصالة";
+                        document.getElementById('hero-desc').innerText = data.desc || "وصف افتراضي";
+                        
+                        // Populate Admin Inputs
+                        document.getElementById('conf-title').value = data.title || "";
+                        document.getElementById('conf-desc').value = data.desc || "";
+                    }
+                }, (error) => {
+                    console.warn("Config fetch warning:", error.message);
+                });
+
+            } catch (e) {
+                console.error("Init Error:", e.code || e.message || e);
+                document.getElementById('app-loader').classList.add('hidden');
+            }
+        }
+
+        async function seedDatabase() {
+            try {
+                for (const item of defaultMenu) {
+                    await addDoc(collection(db, "menu"), item);
+                }
+            } catch (e) {
+                 console.warn("Seeding failed (permission issue likely):", e.message);
+                 // Fallback: Render local items without seeding DB
+                 menuItems = defaultMenu.map((item, i) => ({ id: String(i), ...item }));
+                 window.renderMenu('all');
+            }
+        }
+
+        // Global Functions Setup
+        window.filterMenu = (category) => {
+            document.querySelectorAll('.category-btn').forEach(btn => {
+                btn.classList.remove('active');
+                if (btn.dataset.category === category) btn.classList.add('active');
+            });
+            window.renderMenu(category);
+        };
+
+        window.renderMenu = (category) => {
+            const grid = document.getElementById('menu-grid');
+            if(!grid) return; 
+
+            grid.innerHTML = '';
+            const items = category === 'all' ? menuItems : menuItems.filter(item => item.category === category);
+            
+            if(items.length === 0) {
+                grid.innerHTML = `<p class="col-span-full text-center text-gray-500">لا توجد عناصر هنا حالياً</p>`;
+                return;
+            }
+
+            items.forEach((item, index) => {
+                const delay = index * 100;
+                grid.innerHTML += `
+                    <div class="bg-white/5 border border-white/5 rounded-2xl overflow-hidden card-hover animate-fade-in" style="animation-delay: ${delay}ms">
+                        <div class="h-48 overflow-hidden relative group">
+                            <img src="${item.image}" class="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" onerror="this.src='https://via.placeholder.com/400'">
+                            <button onclick="addToCart('${item.id}')" class="absolute bottom-3 right-3 bg-white text-black p-3 rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-all hover:bg-primary hover:text-white">
+                                <i class="fas fa-plus"></i>
+                            </button>
+                        </div>
+                        <div class="p-5">
+                            <div class="flex justify-between items-start mb-2">
+                                <h3 class="text-xl font-bold text-white">${item.name}</h3>
+                                <span class="text-primary font-bold whitespace-nowrap">${Number(item.price).toLocaleString()} د.ع</span>
+                            </div>
+                            <p class="text-gray-400 text-sm mb-4 line-clamp-2">${item.desc}</p>
+                            <button onclick="addToCart('${item.id}')" class="w-full py-2 border border-white/20 rounded-xl text-sm font-bold hover:bg-white hover:text-black transition-colors">
+                                إضافة للسلة
+                            </button>
+                        </div>
+                    </div>
+                `;
+            });
+        };
+
+        window.addToCart = (id) => {
+            const item = menuItems.find(i => i.id === id);
+            if (!item) return;
+
+            const existing = cart.find(i => i.id === id);
+            if(existing) existing.qty++;
+            else cart.push({ ...item, qty: 1 });
+            window.updateCartUI();
+            window.showToast(`تمت إضافة ${item.name}`);
+        };
+
+        window.updateCartUI = () => {
+            const container = document.getElementById('cart-items');
+            const badge = document.getElementById('cart-count');
+            const totalEl = document.getElementById('total');
+            const subtotalEl = document.getElementById('subtotal');
+            
+            const count = cart.reduce((a, b) => a + b.qty, 0);
+            badge.innerText = count;
+            badge.classList.toggle('scale-0', count === 0);
+
+            const total = cart.reduce((a, b) => a + (b.price * b.qty), 0);
+            const totalFmt = total.toLocaleString() + ' د.ع';
+            totalEl.innerText = totalFmt;
+            subtotalEl.innerText = totalFmt;
+            document.getElementById('checkout-total').innerText = totalFmt;
+
+            if (cart.length === 0) {
+                container.innerHTML = `<div class="text-center text-gray-500 mt-10"><p>السلة فارغة</p></div>`;
+                return;
+            }
+
+            container.innerHTML = cart.map(item => `
+                <div class="flex gap-4 bg-white/5 p-3 rounded-xl">
+                    <img src="${item.image}" class="w-16 h-16 rounded-lg object-cover">
+                    <div class="flex-1">
+                        <div class="flex justify-between">
+                            <h4 class="font-bold text-sm">${item.name}</h4>
+                            <span class="text-primary text-sm">${item.price}</span>
+                        </div>
+                        <div class="flex items-center justify-between mt-2">
+                            <div class="flex items-center gap-3 bg-black/40 rounded px-2">
+                                <button onclick="changeQty('${item.id}', -1)" class="w-5">-</button>
+                                <span class="text-sm">${item.qty}</span>
+                                <button onclick="changeQty('${item.id}', 1)" class="w-5">+</button>
+                            </div>
+                            <button onclick="removeFromCart('${item.id}')" class="text-red-500 text-xs"><i class="fas fa-trash"></i></button>
+                        </div>
+                    </div>
+                </div>
+            `).join('');
+        };
+
+        window.changeQty = (id, delta) => {
+            const item = cart.find(i => i.id === id);
+            if(item) {
+                item.qty += delta;
+                if(item.qty <= 0) cart = cart.filter(i => i.id !== id);
+                window.updateCartUI();
+            }
+        };
+
+        window.removeFromCart = (id) => cart = cart.filter(i => i.id !== id) && window.updateCartUI();
+        
+        window.toggleCart = () => {
+            const sb = document.getElementById('cart-sidebar');
+            const ov = document.getElementById('cart-overlay');
+            const isOpen = !sb.classList.contains('-translate-x-full');
+            if(isOpen) {
+                sb.classList.add('-translate-x-full');
+                ov.classList.add('hidden');
+                document.body.classList.remove('modal-open');
+            } else {
+                sb.classList.remove('-translate-x-full');
+                ov.classList.remove('hidden');
+                document.body.classList.add('modal-open');
+            }
+        };
+
+        window.toggleMobileMenu = () => {
+            const menu = document.getElementById('mobile-menu');
+            menu.classList.toggle('translate-x-full');
+            
+            if (!menu.classList.contains('translate-x-full')) {
+                 document.body.classList.add('modal-open');
+            } else {
+                 document.body.classList.remove('modal-open');
+            }
+        };
+
+        // Checkout & Map Logic
+        window.openCheckoutModal = () => {
+            if(cart.length === 0) return window.showToast('السلة فارغة!', 'error');
+            window.toggleCart(); // Closes cart
+            document.getElementById('checkout-modal').classList.remove('hidden');
+            document.body.classList.add('modal-open');
+        };
+
+        window.closeCheckout = () => {
+            document.getElementById('checkout-modal').classList.add('hidden');
+            document.body.classList.remove('modal-open');
+        };
+
+        window.openMap = () => {
+            document.getElementById('map-modal').classList.remove('hidden');
+            
+            if (!map) {
+                // Initialize Map centered on Iraq
+                map = L.map('map-container').setView([33.3152, 44.3661], 6);
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '© OpenStreetMap contributors'
+                }).addTo(map);
+
+                // Click event
+                map.on('click', function(e) {
+                    if (marker) map.removeLayer(marker);
+                    marker = L.marker(e.latlng).addTo(map);
+                    selectedCoords = e.latlng;
+                });
+            }
+            setTimeout(() => { map.invalidateSize(); }, 200);
+        };
+
+        window.closeMap = () => document.getElementById('map-modal').classList.add('hidden');
+
+        // Locate Me Logic
+        window.locateMe = () => {
+            const btn = document.getElementById('locate-btn');
+            
+            if (!navigator.geolocation) {
+                return window.showToast("المتصفح لا يدعم تحديد الموقع", "error");
+            }
+
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin text-xl text-primary"></i>';
+
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const lat = pos.coords.latitude;
+                    const lng = pos.coords.longitude;
+                    const latlng = { lat, lng };
+                    
+                    if(map) {
+                        map.setView(latlng, 15);
+                        if (marker) map.removeLayer(marker);
+                        marker = L.marker(latlng).addTo(map);
+                        selectedCoords = latlng;
+                    }
+                    
+                    btn.innerHTML = '<i class="fas fa-crosshairs text-xl text-primary"></i>';
+                    window.showToast("تم تحديد موقعك الحالي");
+                },
+                (err) => {
+                    console.error("Geolocation Error:", err.code, err.message);
+                    btn.innerHTML = '<i class="fas fa-crosshairs text-xl text-primary"></i>';
+                    window.showToast("تعذر تحديد الموقع. يرجى تفعيل الـ GPS", "error");
+                }
+            );
+        };
+
+        window.confirmLocation = () => {
+            if (!selectedCoords) return window.showToast("يرجى تحديد نقطة على الخريطة", "error");
+
+            const distBaghdad = Math.sqrt(Math.pow(selectedCoords.lat - 33.3152, 2) + Math.pow(selectedCoords.lng - 44.3661, 2));
+            const distNajaf = Math.sqrt(Math.pow(selectedCoords.lat - 32.0018, 2) + Math.pow(selectedCoords.lng - 44.3324, 2));
+            
+            const maxDist = 0.3; // Approx 30km
+
+            if (distBaghdad < maxDist) {
+                document.getElementById('selected-location-text').innerText = "تم تحديد الموقع: بغداد";
+                document.getElementById('selected-location-text').classList.add('text-green-500');
+            } else if (distNajaf < maxDist) {
+                document.getElementById('selected-location-text').innerText = "تم تحديد الموقع: النجف";
+                document.getElementById('selected-location-text').classList.add('text-green-500');
+            } else {
+                window.showToast("عذراً، التوصيل متاح في بغداد والنجف فقط", "error");
+                return;
+            }
+
+            document.getElementById('customer-lat').value = selectedCoords.lat;
+            document.getElementById('customer-lng').value = selectedCoords.lng;
+            window.closeMap();
+        };
+
+        window.handleOrderSubmit = async (e) => {
+            e.preventDefault();
+            const name = document.getElementById('customer-name').value;
+            const phone = document.getElementById('customer-phone').value;
+            const lat = document.getElementById('customer-lat').value;
+
+            if (!lat) return window.showToast("يجب تحديد الموقع على الخريطة", "error");
+
+            const btn = document.getElementById('submit-order-btn');
+            btn.innerHTML = `<div class="loader w-5 h-5 border-2"></div> جاري المعالجة...`;
+            btn.disabled = true;
+
+            try {
+                await addDoc(collection(db, "orders"), {
+                    customer: { name, phone, lat, lng: document.getElementById('customer-lng').value },
+                    items: cart,
+                    total: cart.reduce((a, b) => a + (b.price * b.qty), 0),
+                    status: 'new',
+                    date: new Date()
+                });
+
+                window.showToast("تم إرسال طلبك بنجاح!");
+                cart = [];
+                window.updateCartUI();
+                window.closeCheckout();
+                document.getElementById('checkout-form').reset();
+                document.getElementById('selected-location-text').innerText = "لم يتم تحديد الموقع";
+                selectedCoords = null;
+            } catch (err) {
+                console.error("Order Submit Error:", err.code, err.message);
+                window.showToast("حدث خطأ أثناء إرسال الطلب", "error");
+            } finally {
+                btn.innerHTML = `<span>تأكيد الطلب</span>`;
+                btn.disabled = false;
+            }
+        };
+
+        // Admin Logic
+        window.openAdminLogin = () => {
+            document.getElementById('admin-login-modal').classList.remove('hidden');
+            document.body.classList.add('modal-open');
+        };
+        window.closeAdminLogin = () => {
+            document.getElementById('admin-login-modal').classList.add('hidden');
+            document.body.classList.remove('modal-open');
+        };
+
+        window.handleAdminLogin = async (e) => {
+            e.preventDefault();
+            const u = document.getElementById('admin-user').value;
+            const p = document.getElementById('admin-pass').value;
+            const btn = e.target.querySelector('button');
+            const originalText = btn.innerText;
+
+            btn.disabled = true;
+            btn.innerText = "جاري التحقق...";
+
+            try {
+                // Fetch credentials from Firestore
+                const docRef = doc(db, "config", "admin_creds");
+                const docSnap = await getDoc(docRef);
+
+                let validUser = 'ali';
+                let validPass = '2002';
+
+                if (docSnap.exists()) {
+                    const data = docSnap.data();
+                    validUser = data.username;
+                    validPass = data.password;
+                } else {
+                    // First time initialization
+                    try {
+                        await setDoc(docRef, { username: 'ali', password: '2002' });
+                    } catch (permErr) {
+                         console.warn("Could not set admin creds (permission):", permErr.message);
+                         // Keep default if write fails
+                    }
+                }
+
+                if (u === validUser && p === validPass) {
+                    window.closeAdminLogin();
+                    document.getElementById('admin-dashboard').classList.remove('hidden');
+                    document.body.classList.add('modal-open'); 
+                    window.showToast("تم تسجيل الدخول بنجاح");
+                    e.target.reset();
+                } else {
+                    window.showToast("بيانات الدخول غير صحيحة", "error");
+                }
+            } catch (err) {
+                console.error("Admin Login Error:", err.code, err.message);
+                window.showToast("حدث خطأ في الاتصال", "error");
+            } finally {
+                btn.disabled = false;
+                btn.innerText = originalText;
+            }
+        };
+
+        window.closeAdminDashboard = () => {
+            document.getElementById('admin-dashboard').classList.add('hidden');
+            document.body.classList.remove('modal-open');
+        };
+        
+        window.switchAdminTab = (tab) => {
+            document.getElementById('admin-view-menu').classList.add('hidden');
+            document.getElementById('admin-view-site').classList.add('hidden');
+            document.getElementById('admin-view-orders').classList.add('hidden');
+            document.getElementById(`admin-view-${tab}`).classList.remove('hidden');
+            
+            document.getElementById('tab-menu').classList.remove('bg-primary', 'text-white');
+            document.getElementById('tab-site').classList.remove('bg-primary', 'text-white');
+            document.getElementById('tab-orders').classList.remove('bg-primary', 'text-white');
+            document.getElementById(`tab-${tab}`).classList.add('bg-primary', 'text-white');
+        };
+
+        window.renderAdminMenu = () => {
+            const list = document.getElementById('admin-menu-list');
+            list.innerHTML = menuItems.map(item => `
+                <div class="flex justify-between items-center bg-white/5 p-4 rounded-lg">
+                    <div class="flex items-center gap-3">
+                        <img src="${item.image}" class="w-12 h-12 rounded object-cover">
+                        <div>
+                            <p class="font-bold">${item.name}</p>
+                            <p class="text-xs text-gray-400">${item.price}</p>
+                        </div>
+                    </div>
+                    <button onclick="deleteMenuItem('${item.id}')" class="text-red-500 hover:bg-red-500/10 p-2 rounded"><i class="fas fa-trash"></i></button>
+                </div>
+            `).join('');
+        };
+
+        window.renderAdminOrders = () => {
+            const list = document.getElementById('admin-orders-list');
+            if (!list) return;
+            
+            if (orders.length === 0) {
+                list.innerHTML = '<p class="text-center text-gray-500">لا توجد طلبات واردة</p>';
+                return;
+            }
+
+            list.innerHTML = orders.map(order => {
+                const date = order.date ? new Date(order.date.seconds * 1000).toLocaleString('ar-IQ') : 'غير محدد';
+                const itemsHtml = order.items.map(i => `${i.name} (x${i.qty})`).join(', ');
+                const mapLink = `https://www.google.com/maps?q=${order.customer.lat},${order.customer.lng}`;
+                
+                return `
+                    <div class="bg-black/20 p-4 rounded-xl border border-white/5">
+                        <div class="flex justify-between items-start mb-2">
+                            <div>
+                                <h4 class="font-bold text-primary text-lg">${order.customer.name}</h4>
+                                <p class="text-sm text-gray-400 flex items-center gap-1">
+                                    <i class="fas fa-phone-alt text-xs"></i> ${order.customer.phone}
+                                </p>
+                            </div>
+                            <span class="text-xs text-gray-500 bg-white/5 px-2 py-1 rounded">${date}</span>
+                        </div>
+                        <div class="text-sm text-gray-300 mb-3 bg-white/5 p-3 rounded-lg">
+                            <p class="mb-1"><span class="text-gray-500">الطلب:</span> ${itemsHtml}</p>
+                            <p class="border-t border-white/10 pt-1 mt-1 flex justify-between">
+                                <span>الإجمالي:</span> 
+                                <span class="text-primary font-bold text-lg">${Number(order.total).toLocaleString()} د.ع</span>
+                            </p>
+                        </div>
+                        <div class="flex gap-2">
+                            <a href="${mapLink}" target="_blank" class="text-xs bg-blue-600/20 text-blue-400 border border-blue-600/30 px-3 py-2 rounded hover:bg-blue-600/30 flex items-center gap-2 transition-colors">
+                                <i class="fas fa-map-marker-alt"></i> فتح الموقع
+                            </a>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        };
+
+        window.addMenuItem = async (e) => {
+            e.preventDefault();
+            const newItem = {
+                name: document.getElementById('new-item-name').value,
+                price: Number(document.getElementById('new-item-price').value),
+                category: document.getElementById('new-item-cat').value,
+                image: document.getElementById('new-item-img').value || "https://via.placeholder.com/400",
+                desc: document.getElementById('new-item-desc').value
+            };
+
+            try {
+                await addDoc(collection(db, "menu"), newItem);
+                e.target.reset();
+                window.showToast("تمت إضافة الوجبة");
+            } catch (err) {
+                console.error("Add Item Error:", err.code, err.message);
+                window.showToast("فشل الحفظ", "error");
+            }
+        };
+
+        window.deleteMenuItem = async (id) => {
+            if(confirm('هل أنت متأكد من الحذف؟')) {
+                try {
+                    await deleteDoc(doc(db, "menu", id));
+                    window.showToast("تم الحذف");
+                } catch(err) {
+                    console.error("Delete Error:", err.code, err.message);
+                    window.showToast("فشل الحذف", "error");
+                }
+            }
+        };
+
+        window.updateSiteConfig = async (e) => {
+            e.preventDefault();
+            const title = document.getElementById('conf-title').value;
+            const desc = document.getElementById('conf-desc').value;
+
+            try {
+                await setDoc(doc(db, "config", "site_info"), { title, desc }, { merge: true });
+                window.showToast("تم تحديث معلومات الموقع");
+            } catch (err) {
+                console.error("Config Update Error:", err.code, err.message);
+                window.showToast("فشل التحديث", "error");
+            }
+        };
+
+        // Toast Helper
+        let toastTimeout;
+        window.showToast = (msg, type = 'success') => {
+            const toast = document.getElementById('toast');
+            document.getElementById('toast-message').innerText = msg;
+            const icon = toast.querySelector('i');
+            const bg = toast.querySelector('div');
+
+            if (type === 'error') {
+                bg.classList.replace('bg-green-500', 'bg-red-500');
+                icon.className = 'fas fa-exclamation';
+            } else {
+                bg.classList.replace('bg-red-500', 'bg-green-500');
+                icon.className = 'fas fa-check';
+            }
+
+            toast.classList.remove('opacity-0', 'translate-y-10');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => toast.classList.add('opacity-0', 'translate-y-10'), 3000);
+        };
+
+        // Start
+        initApp();
+
+    </script>
+</body>
+</html>
